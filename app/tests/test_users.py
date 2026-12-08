@@ -3,6 +3,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.user.constants import DUPLICATE_DETAIL, NOT_FOUND_DETAIL
 from app.user.models import User
 
 URL = "/users/"
@@ -63,7 +64,7 @@ async def test_create_user_validation_error(client: AsyncClient, payload: dict):
 async def test_create_user_duplicate(client: AsyncClient, user: User, payload: dict):
     response = await client.post(URL, json=payload)
     assert response.status_code == 409
-    assert response.json() == {"detail": "User with this username or email already exists"}
+    assert response.json() == {"detail": DUPLICATE_DETAIL}
 
 
 async def test_create_user_after_duplicate_session_still_works(client: AsyncClient, user: User):
@@ -85,7 +86,7 @@ async def test_get_user_not_found(client: AsyncClient):
     response = await client.get(f"{URL}999999")
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "User not found"}
+    assert response.json() == {"detail": NOT_FOUND_DETAIL}
 
 
 async def test_get_user_invalid_id(client: AsyncClient):

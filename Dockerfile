@@ -21,4 +21,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# --reload только в dev (DEBUG=true): в проде он держит лишний процесс-наблюдатель.
+# exec заменяет sh на uvicorn, чтобы тот стал PID 1 и корректно получал SIGTERM.
+ENV DEBUG=false
+CMD ["sh", "-c", "if [ \"$DEBUG\" = \"true\" ]; then exec uvicorn main:app --host 0.0.0.0 --port 8000 --reload; else exec uvicorn main:app --host 0.0.0.0 --port 8000; fi"]

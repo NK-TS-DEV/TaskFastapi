@@ -2,8 +2,8 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.user.schemas import UserCreate, UserUpdate
 from app.user.models import User
+from app.user.schemas import UserCreate, UserUpdate
 
 
 class UserAlreadyExistsError(Exception):
@@ -42,6 +42,8 @@ class UserService:
             raise UserAlreadyExistsError from exc
         user = result.scalar_one_or_none()
         await self.session.commit()
+        if user is not None:
+            await self.session.refresh(user)
         return user
 
     async def delete_user(self, user_id: int) -> bool:
