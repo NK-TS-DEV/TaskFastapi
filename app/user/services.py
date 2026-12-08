@@ -1,9 +1,14 @@
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.user.schemas import UserCreate, UserUpdate
 from app.user.models import User
+
+
+class UserAlreadyExistsError(Exception):
+    """username или email уже заняты (нарушен UNIQUE)."""
+
 
 class UserService:
     def __init__(self, session: AsyncSession):
@@ -19,7 +24,7 @@ class UserService:
         new_user = User(username=user.username, email=user.email)
         self.session.add(new_user)
 
-        await self.session.commit()
+        await self._commit()
         await self.session.refresh(new_user)
         return new_user
 
@@ -30,10 +35,14 @@ class UserService:
 
         smth = update(User).where(User.id == user_id).values(**values).returning(User)
 
-        result = await self.session.execute(smth)
+        try:
+            result = await self.session.execute(smth)
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise UserAlreadyExistsError from exc
+        user = result.scalar_one_or_none()
         await self.session.commit()
-
-        return result.scalar_one_or_none()
+        return user
 
     async def delete_user(self, user_id: int) -> bool:
         user = await self.get_user(user_id)  # SELECT
@@ -43,3 +52,10 @@ class UserService:
         await self.session.delete(user)
         await self.session.commit()
         return True
+
+    async def _commit(self) -> None:
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise UserAlreadyExistsError from exc
