@@ -1,21 +1,24 @@
 from fastapi import APIRouter, Depends, status, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.util import await_
 
 from app.core.database import get_db
 from app.user.schemas import UserCreate, UserResponse, UserUpdate
-from app.user.services import UserService
+from app.user.services import UserAlreadyExistsError, UserService
 
 router = APIRouter()
 
+DUPLICATE_DETAIL = "User with this username or email already exists"
 
-@router.post("/", response_model=UserCreate, status_code=status.HTTP_201_CREATED)
+
+@router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def create_user_endpoint(
     payload: UserCreate,
     db: AsyncSession = Depends(get_db),
 ):
-    service = UserService(db)
-    return await service.create_user(payload)
+    try:
+        return await UserService(db).create_user(payload)
+    except UserAlreadyExistsError:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE_DETAIL)
 
 
 
@@ -32,7 +35,10 @@ async def update_user_endpoint(
     payload: UserUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    user = await UserService(db).update_user(user_id, payload)
+    try:
+        user = await UserService(db).update_user(user_id, payload)
+    except UserAlreadyExistsError:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE_DETAIL)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     return user
